@@ -23,6 +23,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "clawd-touchbar: Clawd is on the wide Touch Bar stage and walking. Idle state shown.\n".utf8
         ))
 
+        // Wire the hook listener: map each incoming event to a state. U5 will
+        // replace this minimal direct mapping with a proper state machine that
+        // handles timing (waking → idle after 2s, happy/error → idle after 3s,
+        // Stop-without-PostToolUse → error briefly → sleeping, etc.).
+        HookListener.shared.onEvent = { event in
+            FileHandle.standardOutput.write(Data("clawd-touchbar: hook -> \(event.name)\n".utf8))
+            switch event {
+            case .sessionStart:     TouchBarController.shared.set(state: .waking)
+            case .userPromptSubmit: TouchBarController.shared.set(state: .thinking)
+            case .preToolUse:       TouchBarController.shared.set(state: .working)
+            case .postToolUse:      TouchBarController.shared.set(state: .happy)
+            case .notification(let n) where n.notificationType == "permission_prompt":
+                TouchBarController.shared.set(state: .notification)
+            case .notification:     break
+            case .stop:             TouchBarController.shared.set(state: .sleeping)
+            case .unknown:          break
+            }
+        }
+        HookListener.shared.start()
+
         // Demo cycle for visual verification + README GIF recording (U7).
         // Set CLAWD_DEMO_CYCLE=1 to cycle through all 8 states every 2 seconds.
         if ProcessInfo.processInfo.environment["CLAWD_DEMO_CYCLE"] != nil {
@@ -33,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         demoTimer?.invalidate()
         demoTimer = nil
+        HookListener.shared.stop()
         TouchBarController.shared.cleanup()
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
