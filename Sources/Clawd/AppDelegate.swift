@@ -11,11 +11,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Touch Bar detected. Waiting for U2 controller (currently idle).\n".utf8
+            "clawd-touchbar: Touch Bar detected. Installing Control Strip item.\n".utf8
+        ))
+
+        TouchBarController.shared.installControlStripItem()
+
+        FileHandle.standardOutput.write(Data(
+            "clawd-touchbar: Control Strip item installed. Look for the orange placeholder.\n".utf8
         ))
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        TouchBarController.shared.cleanup()
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
     }
 }

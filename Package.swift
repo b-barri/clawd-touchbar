@@ -7,7 +7,14 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Clawd",
-            path: "Sources/Clawd"
+            path: "Sources/Clawd",
+            swiftSettings: [
+                .unsafeFlags(["-F", "/System/Library/PrivateFrameworks"])
+            ],
+            linkerSettings: [
+                .linkedFramework("DFRFoundation"),
+                .unsafeFlags(["-F", "/System/Library/PrivateFrameworks"]),
+            ]
         ),
         .testTarget(
             name: "ClawdTests",
