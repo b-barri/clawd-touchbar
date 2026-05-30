@@ -7,13 +7,17 @@ final class TouchBarController {
     private var item: NSCustomTouchBarItem?
     private var heartbeatTimer: Timer?
     private let imageView = NSImageView()
+    private lazy var animator = SpriteAnimator(imageView: imageView)
 
     func installControlStripItem() {
         let newItem = NSCustomTouchBarItem(identifier: identifier)
 
-        imageView.image = placeholderImage()
-        imageView.imageScaling = .scaleProportionallyDown
-        imageView.frame = NSRect(x: 0, y: 0, width: 30, height: 30)
+        // 150x30 slot reserves generous horizontal real estate so the animated Clawd
+        // GIF has presence in the Control Strip. Touch Bar items can be wider than tall;
+        // the 30pt height is a hardware cap. Image stays aspect-preserved and centered
+        // horizontally via NSImageView's default alignment.
+        imageView.frame = NSRect(x: 0, y: 0, width: 150, height: 30)
+        animator.set(state: .idle, animated: false)
         newItem.view = imageView
 
         NSTouchBarItemPrivate.addSystemTrayItem(newItem)
@@ -23,8 +27,9 @@ final class TouchBarController {
         startHeartbeat()
     }
 
-    func updateImage(_ image: NSImage) {
-        imageView.image = image
+    /// Drive the visible state. Called by U5's state machine in response to hook events.
+    func set(state: ClawdState) {
+        animator.set(state: state)
     }
 
     func cleanup() {
@@ -47,17 +52,5 @@ final class TouchBarController {
         }
         RunLoop.main.add(timer, forMode: .common)
         heartbeatTimer = timer
-    }
-
-    // Placeholder until U3 brings real sprites. Same orange rounded square as the smoke test.
-    private func placeholderImage() -> NSImage {
-        let size = NSSize(width: 30, height: 30)
-        let image = NSImage(size: size)
-        image.lockFocus()
-        let path = NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 4, yRadius: 4)
-        NSColor.systemOrange.setFill()
-        path.fill()
-        image.unlockFocus()
-        return image
     }
 }

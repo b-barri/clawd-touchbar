@@ -1,6 +1,9 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var demoTimer: Timer?
+    private var demoIndex = 0
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard HardwareDetection.touchBarPresent() else {
             FileHandle.standardError.write(Data(
@@ -17,12 +20,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TouchBarController.shared.installControlStripItem()
 
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Control Strip item installed. Look for the orange placeholder.\n".utf8
+            "clawd-touchbar: Clawd is on your Touch Bar Control Strip. Idle state shown.\n".utf8
         ))
+
+        // Demo cycle for visual verification + README GIF recording (U7).
+        // Set CLAWD_DEMO_CYCLE=1 to cycle through all 8 states every 2 seconds.
+        if ProcessInfo.processInfo.environment["CLAWD_DEMO_CYCLE"] != nil {
+            startDemoCycle()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        demoTimer?.invalidate()
+        demoTimer = nil
         TouchBarController.shared.cleanup()
         FileHandle.standardOutput.write(Data("clawd-touchbar: shutting down.\n".utf8))
+    }
+
+    private func startDemoCycle() {
+        FileHandle.standardOutput.write(Data(
+            "clawd-touchbar: CLAWD_DEMO_CYCLE set — cycling all 8 states every 2s.\n".utf8
+        ))
+        let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.demoIndex = (self.demoIndex + 1) % ClawdState.allCases.count
+            let state = ClawdState.allCases[self.demoIndex]
+            TouchBarController.shared.set(state: state)
+            FileHandle.standardOutput.write(Data(
+                "clawd-touchbar: demo -> \(state.rawValue)\n".utf8
+            ))
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        demoTimer = timer
     }
 }
