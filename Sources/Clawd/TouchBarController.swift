@@ -3,52 +3,142 @@ import AppKit
 final class TouchBarController {
     static let shared = TouchBarController()
 
-    private let identifier = NSTouchBarItem.Identifier("dev.bhavya.clawd-touchbar")
-    private var item: NSCustomTouchBarItem?
+    private let trayIdentifier = NSTouchBarItem.Identifier("dev.bhavya.clawd-touchbar.tray")
+    private let modalIdentifier = NSTouchBarItem.Identifier("dev.bhavya.clawd-touchbar.modal-stage")
+
+    private var trayItem: NSCustomTouchBarItem?
+    private var modalTouchBar: NSTouchBar?
     private var heartbeatTimer: Timer?
+    private var walkTimer: Timer?
+
+    // Pivot: the wide stage in the app region, populated via the modal Touch Bar API.
+    // The tray item still exists (the modal API requires a tray-item anchor) but is
+    // visually minimal — Clawd's real home is the wide stage.
+    private let stageWidth: CGFloat = 800
+    private let stageHeight: CGFloat = 42     // modal allows past 30pt cap (verified)
+    private let clawdWidth: CGFloat = 58
+    private let clawdHeight: CGFloat = 42
+
     private let imageView = NSImageView()
     private lazy var animator = SpriteAnimator(imageView: imageView)
 
-    func installControlStripItem() {
-        let newItem = NSCustomTouchBarItem(identifier: identifier)
+    // Walking animation state
+    private var clawdX: CGFloat = 0
+    private var walkDirection: CGFloat = 1  // 1 = right, -1 = left
+    private let walkSpeed: CGFloat = 0.5    // points per tick
 
-        // 150x30 slot reserves generous horizontal real estate so the animated Clawd
-        // GIF has presence in the Control Strip. Touch Bar items can be wider than tall;
-        // the 30pt height is a hardware cap. Image stays aspect-preserved and centered
-        // horizontally via NSImageView's default alignment.
-        imageView.frame = NSRect(x: 0, y: 0, width: 150, height: 30)
-        animator.set(state: .idle, animated: false)
-        newItem.view = imageView
-
-        NSTouchBarItemPrivate.addSystemTrayItem(newItem)
-        DFRElementSetControlStripPresenceForIdentifier(identifier.rawValue as NSString, true)
-
-        item = newItem
+    func install() {
+        installControlStripTray()
+        presentModalStage()
         startHeartbeat()
+        startWalking()
+        animator.set(state: .idle, animated: false)
     }
 
     /// Drive the visible state. Called by U5's state machine in response to hook events.
+    /// The sprite pool for that state round-robins on each call.
     func set(state: ClawdState) {
         animator.set(state: state)
     }
 
     func cleanup() {
-        heartbeatTimer?.invalidate()
-        heartbeatTimer = nil
-        if let item = item {
-            NSTouchBarItemPrivate.removeSystemTrayItem(item)
-            DFRElementSetControlStripPresenceForIdentifier(identifier.rawValue as NSString, false)
+        heartbeatTimer?.invalidate(); heartbeatTimer = nil
+        walkTimer?.invalidate(); walkTimer = nil
+        if let bar = modalTouchBar {
+            NSTouchBarPrivate.dismissSystemModal(touchBar: bar)
         }
-        item = nil
+        if let item = trayItem {
+            NSTouchBarItemPrivate.removeSystemTrayItem(item)
+            DFRElementSetControlStripPresenceForIdentifier(trayIdentifier.rawValue as NSString, false)
+        }
+        trayItem = nil
+        modalTouchBar = nil
     }
 
-    // Re-asserts Control Strip presence every 60s. Addresses the documented sleep/wake
-    // item-eviction failure mode shared by Pock and MTMR. Does NOT recover from a full
-    // ControlStrip daemon crash (macOS Tahoe regression) — that requires `killall ControlStrip`.
+    // MARK: - Control Strip anchor
+
+    /// Minimal tray item required as the anchor for the modal Touch Bar API. The
+    /// modal-present call passes this identifier so the system knows which tray slot
+    /// "owns" the modal presentation.
+    private func installControlStripTray() {
+        let item = NSCustomTouchBarItem(identifier: trayIdentifier)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 30))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        view.layer?.cornerRadius = 4
+        item.view = view
+
+        NSTouchBarItemPrivate.addSystemTrayItem(item)
+        DFRElementSetControlStripPresenceForIdentifier(trayIdentifier.rawValue as NSString, true)
+        trayItem = item
+    }
+
+    // MARK: - Modal stage
+
+    /// Builds a wide NSTouchBar containing one full-width white "stage" with Clawd
+    /// inside, and presents it via the private modal Touch Bar API. The presentation
+    /// overrides whatever the focused app's Touch Bar would normally show.
+    private func presentModalStage() {
+        let stage = NSCustomTouchBarItem(identifier: modalIdentifier)
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: stageWidth, height: stageHeight))
+        container.wantsLayer = true
+        // Dark navy — a "night sky" Clawd habitat, contrasts orange character well
+        container.layer?.backgroundColor = NSColor(srgbRed: 0.10, green: 0.10, blue: 0.18, alpha: 1.0).cgColor
+
+        clawdX = (stageWidth - clawdWidth) / 2  // start centered
+        imageView.frame = NSRect(x: clawdX, y: 0, width: clawdWidth, height: clawdHeight)
+        container.addSubview(imageView)
+
+        stage.view = container
+
+        let bar = NSTouchBar()
+        bar.defaultItemIdentifiers = [modalIdentifier]
+        bar.templateItems = [stage]
+        modalTouchBar = bar
+
+        NSTouchBarPrivate.presentSystemModal(
+            touchBar: bar,
+            placement: 1,
+            systemTrayItemIdentifier: trayIdentifier
+        )
+    }
+
+    // MARK: - Walking animation
+
+    /// Animates Clawd's horizontal position across the stage. Combined with the GIF's
+    /// own frame animation (auto-played via NSImageView.animates = true), gives the
+    /// impression of Clawd strolling left and right. Pattern adapted from
+    /// avatsaev/touchbar_nyancat's NyanCatCanvas.
+    private func startWalking() {
+        let timer = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.clawdX += self.walkSpeed * self.walkDirection
+            if self.clawdX >= self.stageWidth - self.clawdWidth {
+                self.clawdX = self.stageWidth - self.clawdWidth
+                self.walkDirection = -1
+            } else if self.clawdX <= 0 {
+                self.clawdX = 0
+                self.walkDirection = 1
+            }
+            self.imageView.frame = NSRect(
+                x: self.clawdX, y: 0,
+                width: self.clawdWidth, height: self.clawdHeight
+            )
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        walkTimer = timer
+    }
+
+    // MARK: - Heartbeat
+
+    /// Re-asserts Control Strip presence every 60s. Addresses the sleep/wake
+    /// item-eviction failure mode. Does NOT recover from a full ControlStrip daemon
+    /// crash (macOS Tahoe regression) — that requires `killall ControlStrip`.
     private func startHeartbeat() {
         let timer = Timer(timeInterval: 60.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            DFRElementSetControlStripPresenceForIdentifier(self.identifier.rawValue as NSString, true)
+            DFRElementSetControlStripPresenceForIdentifier(self.trayIdentifier.rawValue as NSString, true)
         }
         RunLoop.main.add(timer, forMode: .common)
         heartbeatTimer = timer

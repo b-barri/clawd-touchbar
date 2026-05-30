@@ -14,13 +14,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Touch Bar detected. Installing Control Strip item.\n".utf8
+            "clawd-touchbar: Touch Bar detected. Installing modal stage + Control Strip anchor.\n".utf8
         ))
 
-        TouchBarController.shared.installControlStripItem()
+        TouchBarController.shared.install()
 
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: Clawd is on your Touch Bar Control Strip. Idle state shown.\n".utf8
+            "clawd-touchbar: Clawd is on the wide Touch Bar stage and walking. Idle state shown.\n".utf8
         ))
 
         // Demo cycle for visual verification + README GIF recording (U7).

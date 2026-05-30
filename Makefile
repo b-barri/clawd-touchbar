@@ -17,7 +17,7 @@ bundle: build
 	cp Info.plist $(BUNDLE_DIR)/Contents/Info.plist
 	cp $(EXECUTABLE) $(BUNDLE_DIR)/Contents/MacOS/$(APP_NAME)
 	@if [ -d $(SPRITES_SRC) ] && [ "$$(ls -A $(SPRITES_SRC) 2>/dev/null)" ]; then \
-		cp -R $(SPRITES_SRC)/. $(BUNDLE_DIR)/Contents/Resources/; \
+		cp -R $(SPRITES_SRC) $(BUNDLE_DIR)/Contents/Resources/; \
 	fi
 
 sign: bundle

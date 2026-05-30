@@ -4,26 +4,26 @@
 
 ## Clawd animated sprites
 
-The 8 animated GIF sprites in `Resources/sprites/` are copies of GIFs from:
+The 16 animated GIF sprites in `Resources/sprites/` are copies of GIFs from:
 
 **[`rullerzhou-afk/clawd-on-desk`](https://github.com/rullerzhou-afk/clawd-on-desk)** — Copyright © rullerzhou. Licensed under **AGPL-3.0**.
 
-Per-sprite mapping:
+clawd-touchbar uses a *pool* mapping: each state has 1–4 GIFs in a per-state subdirectory under `Resources/sprites/`. On each state transition the animator round-robins through the pool, giving Clawd visual variety even when staying in one state.
 
-| `Resources/sprites/` | Upstream GIF | clawd-on-desk state name |
-|---|---|---|
-| `waking.gif` | `clawd-mini-enter.gif` | `mini-enter` (peek-out motion) |
-| `idle.gif` | `clawd-idle.gif` | `idle` |
-| `thinking.gif` | `clawd-thinking.gif` | `thinking` |
-| `working.gif` | `clawd-typing.gif` | `typing` (Clawd at keyboard) |
-| `happy.gif` | `clawd-happy.gif` | `happy` |
-| `error.gif` | `clawd-error.gif` | `error` |
-| `notification.gif` | `clawd-notification.gif` | `notification` |
-| `sleeping.gif` | `clawd-sleeping.gif` | `sleeping` |
+| State | Pool members (per-state subdirectory) |
+|---|---|
+| `waking/` | `clawd-react-double-jump.gif` (alert "!" pose) |
+| `idle/` | `clawd-headphones-groove.gif` (chill with headphones), `clawd-bubble.gif`, `clawd-idle-reading.gif`, `clawd-conducting.gif` |
+| `thinking/` | `clawd-thinking.gif`, `clawd-react-annoyed.gif` ("?"), `clawd-debugger.gif` |
+| `working/` | `clawd-typing.gif` (keyboard), `clawd-building.gif` (hard hat + hammer), `clawd-sweeping.gif` (broom), `clawd-carrying.gif` (briefcase) |
+| `happy/` | `clawd-happy.gif` |
+| `error/` | `clawd-error.gif` ("ERROR" text + downed Clawd) |
+| `notification/` | `clawd-notification.gif` |
+| `sleeping/` | `clawd-sleeping.gif` |
 
-GIFs are used verbatim — no edits to the original animations. Each is 302x300 pixels with 44-90 frames of motion. Total weight: ~600KB.
+Each GIF is 302×300 pixels at source, cropped to its non-transparent union bounding box across all frames (typical result: 100–200 px on the shorter dimension, preserving the character at usable Touch Bar size). No edits to original animations.
 
-For traceability, the original SVG sources (from which the upstream author generated these GIFs) are also preserved in `Resources/upstream-svgs/`.
+For traceability, the original SVG sources (from which the upstream author generated these GIFs) are preserved in `Resources/upstream-svgs/`. `clawd-conducting` is GIF-only in the upstream and has no SVG source.
 
 Per AGPL-3.0 §5, this project's combined source is licensed under AGPL-3.0 (see [`LICENSE`](LICENSE)). The complete source — including these forked GIFs and SVGs — is publicly available at `github.com/b-barri/clawd-touchbar`.
 
