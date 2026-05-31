@@ -51,6 +51,10 @@ final class SpriteAnimator {
         // top-aligns it, leaving the empty padding visible at the bottom. Shift
         // the imageView down to push the image into the container's lower half.
         "clawd-headphones-groove.gif": -6,
+        // The juggling balls reach the top edge of the source's union bounding box.
+        // On the Touch Bar's small render, the balls land at the imageView's top
+        // and get clipped. Shift the imageView down so the balls have headroom.
+        "clawd-conducting.gif": -6,
     ]
 
     /// Read by TouchBarController each walk-timer tick to apply per-sprite Y offset.
