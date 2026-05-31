@@ -31,11 +31,31 @@ final class SpriteAnimator {
 
     /// v2: States that always show one specific sprite, bypassing the per-state
     /// pool (which may not exist). `.awaiting` reuses `idle/clawd-bubble.gif`
-    /// because the thought-bubble pose reads as "expecting a reply" and no new
-    /// asset needs to be pulled from clawd-on-desk.
+    /// because the thought-bubble pose reads as "expecting a reply." `.asking`
+    /// (v2.3) reuses `thinking/clawd-react-annoyed.gif` because the "?" pose
+    /// reads as "Claude has a question for you." Both are bundle-existing
+    /// sprites — no new assets pulled from clawd-on-desk.
     private static let stateSpriteOverrides: [ClawdState: String] = [
         .awaiting: "idle/clawd-bubble.gif",
+        .asking:   "thinking/clawd-react-annoyed.gif",
     ]
+
+    /// v2.4: Per-sprite vertical offset in points. Compensates for sprites whose
+    /// source aspect ratio doesn't match the imageView's, leaving asymmetric
+    /// padding when `.resizeAspect` doesn't center cleanly. Positive shifts up,
+    /// negative shifts down (standard NSView coords). Keyed by filename only —
+    /// filenames are unique across the bundle.
+    private static let spriteYOffsets: [String: CGFloat] = [
+        // 164x93 (aspect 1.76) is much wider than the imageView; scaled image is
+        // ~60x34 in a 60x48 frame, with 14pt vertical padding. Layer rendering
+        // top-aligns it, leaving the empty padding visible at the bottom. Shift
+        // the imageView down to push the image into the container's lower half.
+        "clawd-headphones-groove.gif": -6,
+    ]
+
+    /// Read by TouchBarController each walk-timer tick to apply per-sprite Y offset.
+    /// Updated whenever set(state:tool:) picks a new sprite.
+    private(set) var currentYOffset: CGFloat = 0
 
     init(imageView: NSImageView) {
         self.imageView = imageView
@@ -67,6 +87,10 @@ final class SpriteAnimator {
             ))
             return
         }
+
+        // v2.4: per-sprite Y offset — updated before the image is set so the
+        // walk timer's next tick (within ~30ms) picks up the new offset.
+        currentYOffset = Self.spriteYOffsets[url.lastPathComponent] ?? 0
 
         guard let img = image(at: url) else { return }
 
@@ -101,7 +125,11 @@ final class SpriteAnimator {
         guard let pool = pools[state], !pool.isEmpty else { return nil }
         let cursor = poolCursors[state] ?? 0
         poolCursors[state] = (cursor + 1) % pool.count
-        return pool[cursor]
+        let picked = pool[cursor]
+        FileHandle.standardOutput.write(Data(
+            "clawd-touchbar: sprite -> \(state.rawValue)/\(picked.lastPathComponent) (pool[\(cursor)/\(pool.count - 1)])\n".utf8
+        ))
+        return picked
     }
 
     /// Resolve a "<state>/<filename>.gif" path inside the bundle's sprites/ tree.

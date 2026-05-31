@@ -55,17 +55,18 @@ Claude Code hot-reloads hooks. Save the file and send any prompt in a running se
 
 ## What it does
 
-Nine states, driven by Claude Code hook events:
+Ten states, driven by Claude Code hook events:
 
 | State | Trigger | What Clawd does |
 |---|---|---|
 | `waking` | `SessionStart` | Brief alert pose. Settles into `idle` after 2 seconds. |
 | `idle` | Settled, nothing pending | Chill animations: headphones, reading, bubble, conducting |
 | `thinking` | `UserPromptSubmit` (no tool call yet) | Visible thought process |
-| `working` | `PreToolUse` | Tool-aware sprite (see below); falls back to round-robin |
+| `working` | `PreToolUse` (non-blocking tools) | Tool-aware sprite (see below); falls back to round-robin |
+| `asking` | `PreToolUse` for `AskUserQuestion` / `ExitPlanMode`, or `Notification` with `permission_prompt` | Question-mark pose. Unified "needs your response" signal. |
 | `happy` | `PostToolUse` (tool succeeded) | Celebrates. Back to `idle` after 3 seconds. |
 | `error` | `Stop` arrived without `PostToolUse` (tool failed) | Downed Clawd with "ERROR". Goes to `sleeping` after 3 seconds. |
-| `notification` | `Notification` with `permission_prompt` | Persists until next event |
+| `notification` | Reserved for future non-blocking `Notification` types | Not currently triggered |
 | `awaiting` | Clean `Stop` (Claude finished, your turn) | Attentive bubble pose. Falls through to `sleeping` after ~30 min of no events. |
 | `sleeping` | Auto-fallthrough from `awaiting` after a long idle | Curled up. Stays until next `SessionStart` or `UserPromptSubmit`. |
 
@@ -92,7 +93,7 @@ Read these before installing. They're real and they will affect you.
 
 **Tested hardware.** One machine: a 13-inch M1 MacBook Pro (2020). The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
 
-**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (34 cases across hook parsing, state machine, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
+**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (38 cases across hook parsing, state machine, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
 
 ## Why is this a thing
 

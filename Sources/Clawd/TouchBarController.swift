@@ -19,14 +19,15 @@ final class TouchBarController {
     private let stageWidth: CGFloat = 600
     private let stageHeight: CGFloat = 60     // modal allows past 30pt cap (verified up to 80pt)
     // Clawd is smaller than the stage so sprite content that extends above his head
-    // (thought bubbles, alert symbols, the "!" jump pose) has room to render without
-    // clipping at the stage's top edge.
-    private let clawdWidth: CGFloat = 56
-    private let clawdHeight: CGFloat = 44
-    // Mathematical center is 8pt, but sprite source images have asymmetric
-    // transparency padding (taller bounding box from frames where Clawd jumps),
-    // so the visible character sits in the upper portion of the image. Offset
-    // down to bring Clawd's body to the visible center.
+    // (thought bubbles, alert "!", question "?") has room to render without
+    // clipping at the stage's top edge. v2.3: bumped to 52pt tall so the asking
+    // sprite's "?" symbol (which sits at the very top of its bounding box) doesn't
+    // get clipped at the imageView's top boundary.
+    private let clawdWidth: CGFloat = 60
+    private let clawdHeight: CGFloat = 48
+    // Visible character sits in the upper portion of the image's bounding box
+    // (the box includes high-reaching frames). Offset down to clawdY=0 brings
+    // Clawd's body to the visible center.
     private var clawdY: CGFloat { 0 }
 
     private let imageView = NSImageView()
@@ -100,7 +101,12 @@ final class TouchBarController {
         container.layer?.backgroundColor = NSColor(srgbRed: 0.10, green: 0.10, blue: 0.18, alpha: 1.0).cgColor
 
         clawdX = (stageWidth - clawdWidth) / 2  // start centered horizontally
-        imageView.frame = NSRect(x: clawdX, y: clawdY, width: clawdWidth, height: clawdHeight)
+        imageView.frame = NSRect(
+            x: clawdX,
+            y: clawdY + animator.currentYOffset,  // v2.4: per-sprite offset
+            width: clawdWidth,
+            height: clawdHeight
+        )
         container.addSubview(imageView)
 
         stage.view = container
@@ -137,7 +143,8 @@ final class TouchBarController {
                 self.walkDirection = 1
             }
             self.imageView.frame = NSRect(
-                x: self.clawdX, y: self.clawdY,
+                x: self.clawdX,
+                y: self.clawdY + self.animator.currentYOffset,  // v2.4
                 width: self.clawdWidth, height: self.clawdHeight
             )
         }

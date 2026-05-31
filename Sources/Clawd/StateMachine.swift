@@ -39,6 +39,13 @@ final class StateMachine {
 
     private var transientTimer: DispatchSourceTimer?
 
+    /// v2.3: tools that block on user input rather than on system work. PreToolUse
+    /// for these routes to `.asking` (not `.working`), and skips the pending-tool
+    /// flag so that a slow user reply doesn't get misclassified as a tool failure.
+    /// AskUserQuestion → Claude asks the user to choose. ExitPlanMode → Claude
+    /// asks the user to approve a plan.
+    private static let blockingTools: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+
     init(timings: Timings = .production, setState: @escaping (ClawdState, String?) -> Void) {
         self.timings = timings
         self.setState = setState
@@ -64,11 +71,19 @@ final class StateMachine {
             transition(to: .thinking)
 
         case .preToolUse(let payload):
-            // R7: PreToolUse → working. Mark pending tool for Stop-failure detection.
-            // v2: thread tool name through so SpriteAnimator can pick a tool-specific
-            // sprite (Bash → typing, Write/Edit → building, Read → idle-reading).
-            hasPendingTool = true
-            transition(to: .working, tool: payload.toolName)
+            // v2.3: blocking-on-user tools (AskUserQuestion, ExitPlanMode) route to
+            // `.asking` so Clawd visibly signals "needs your input" — same semantic
+            // as a permission prompt. We deliberately do NOT set hasPendingTool for
+            // these: a slow user reply isn't a tool failure.
+            if Self.blockingTools.contains(payload.toolName) {
+                transition(to: .asking, tool: payload.toolName)
+            } else {
+                // R7: PreToolUse → working. Mark pending tool for Stop-failure detection.
+                // v2: thread tool name through so SpriteAnimator can pick a tool-specific
+                // sprite (Bash → typing, Write/Edit → building, Read → idle-reading).
+                hasPendingTool = true
+                transition(to: .working, tool: payload.toolName)
+            }
 
         case .postToolUse:
             // R8: tool success → happy → idle after 3s.
@@ -78,10 +93,11 @@ final class StateMachine {
             scheduleTransient(after: timings.happyToIdle, to: .idle)
 
         case .notification(let payload):
-            // R10: Notification(permission_prompt) → notification, persists until next event.
-            // Other notification types are no-ops in v1.
+            // v2.3: permission_prompt now routes to `.asking` (unified with blocking
+            // tool calls). The `.notification` state stays in the enum for future use
+            // (other Anthropic notification types — currently no-op as in v1).
             if payload.notificationType == "permission_prompt" {
-                transition(to: .notification)
+                transition(to: .asking)
             }
 
         case .stop:

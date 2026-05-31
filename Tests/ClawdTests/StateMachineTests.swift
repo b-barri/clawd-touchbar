@@ -69,15 +69,16 @@ final class StateMachineTests: XCTestCase {
         wait(for: [exp], timeout: 1.0)
     }
 
-    /// AE5: Notification(permission_prompt) → notification, persists until next event
-    func testNotificationPermissionPrompt_transitionsToNotification_andPersists() {
+    /// v2.3 (revised AE5): permission_prompt now routes to `.asking`, not `.notification`.
+    /// Unified "needs your response" signal across permission prompts and blocking tools.
+    func testNotificationPermissionPrompt_transitionsToAsking_andPersists() {
         sm.handle(event: .notification(.init(sessionId: "x", notificationType: "permission_prompt", message: nil)))
-        XCTAssertEqual(transitions, [.notification])
+        XCTAssertEqual(transitions, [.asking])
 
         // No auto-transition — let timer window pass and confirm state hasn't moved.
         let exp = expectation(description: "no auto transition")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            XCTAssertEqual(self.transitions, [.notification])
+            XCTAssertEqual(self.transitions, [.asking])
             exp.fulfill()
         }
         wait(for: [exp], timeout: 1.0)
@@ -207,6 +208,40 @@ final class StateMachineTests: XCTestCase {
             exp.fulfill()
         }
         wait(for: [exp], timeout: 1.0)
+    }
+
+    // MARK: - v2.3: Asking state (blocking-on-user signals)
+
+    /// AskUserQuestion is a blocking-on-user tool — should route to .asking, not .working.
+    /// And must NOT set hasPendingTool (the user's slow reply is not a tool failure).
+    func testPreToolUse_AskUserQuestion_routesToAsking_noPendingTool() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "AskUserQuestion", toolUseId: "t1")))
+        XCTAssertEqual(transitions, [.asking])
+        XCTAssertEqual(toolsObserved, ["AskUserQuestion"])
+        XCTAssertFalse(sm.hasPendingTool, "Blocking tools must not set hasPendingTool")
+    }
+
+    /// ExitPlanMode is also a blocking-on-user tool — same routing.
+    func testPreToolUse_ExitPlanMode_routesToAsking_noPendingTool() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "ExitPlanMode", toolUseId: "t1")))
+        XCTAssertEqual(transitions, [.asking])
+        XCTAssertFalse(sm.hasPendingTool)
+    }
+
+    /// Non-blocking tools (Bash, Write, etc.) still route to .working with hasPendingTool=true.
+    /// Regression guard: the blocking-tool branch must not affect regular tool routing.
+    func testPreToolUse_NonBlockingTool_stillRoutesToWorking_withPendingTool() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "Bash", toolUseId: "t1")))
+        XCTAssertEqual(transitions, [.working])
+        XCTAssertTrue(sm.hasPendingTool)
+    }
+
+    /// Stop after a blocking tool PreToolUse must NOT trigger the error path,
+    /// because hasPendingTool wasn't set. Should route to .awaiting like a clean Stop.
+    func testStop_afterBlockingToolPreToolUse_routesToAwaiting_notError() {
+        sm.handle(event: .preToolUse(.init(sessionId: "x", toolName: "AskUserQuestion", toolUseId: "t1")))
+        sm.handle(event: .stop(.init(sessionId: "x", stopHookActive: false)))
+        XCTAssertEqual(transitions, [.asking, .awaiting])
     }
 
     // MARK: - Transient timer cancellation
