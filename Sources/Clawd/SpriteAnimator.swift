@@ -32,12 +32,11 @@ final class SpriteAnimator {
     /// v2: States that always show one specific sprite, bypassing the per-state
     /// pool (which may not exist). `.awaiting` reuses `idle/clawd-bubble.gif`
     /// because the thought-bubble pose reads as "expecting a reply." `.asking`
-    /// (v2.3) reuses `thinking/clawd-react-annoyed.gif` because the "?" pose
-    /// reads as "Claude has a question for you." Both are bundle-existing
-    /// sprites — no new assets pulled from clawd-on-desk.
+    /// (v2.5) uses `notification/clawd-notification.gif` (the lightbulb pose) —
+    /// "I have something for you" is the natural fit for blocking-on-user signals.
     private static let stateSpriteOverrides: [ClawdState: String] = [
         .awaiting: "idle/clawd-bubble.gif",
-        .asking:   "thinking/clawd-react-annoyed.gif",
+        .asking:   "notification/clawd-notification.gif",
     ]
 
     /// v2.4: Per-sprite vertical offset in points. Compensates for sprites whose
@@ -55,6 +54,12 @@ final class SpriteAnimator {
         // On the Touch Bar's small render, the balls land at the imageView's top
         // and get clipped. Shift the imageView down so the balls have headroom.
         "clawd-conducting.gif": -6,
+        // The thinking pose's top (thought bubble / hand to chin) reaches the top
+        // edge of the source's bounding box; same clipping pattern as conducting.
+        "clawd-thinking.gif": -6,
+        // The lightbulb above Clawd's head gets clipped at the imageView's top
+        // — same pattern. Used for the asking state.
+        "clawd-notification.gif": -6,
     ]
 
     /// Read by TouchBarController each walk-timer tick to apply per-sprite Y offset.

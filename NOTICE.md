@@ -14,14 +14,14 @@ clawd-touchbar uses a *pool* mapping: each state has 1–4 GIFs in a per-state s
 |---|---|
 | `waking/` | `clawd-react-double-jump.gif` (alert "!" pose) |
 | `idle/` | `clawd-headphones-groove.gif` (chill with headphones), `clawd-bubble.gif`, `clawd-idle-reading.gif`, `clawd-conducting.gif` |
-| `thinking/` | `clawd-thinking.gif`, `clawd-react-annoyed.gif` ("?"), `clawd-debugger.gif` |
+| `thinking/` | `clawd-thinking.gif`, `clawd-debugger.gif` |
 | `working/` | `clawd-typing.gif` (keyboard), `clawd-building.gif` (hard hat + hammer), `clawd-sweeping.gif` (broom), `clawd-carrying.gif` (briefcase) |
 | `happy/` | `clawd-happy.gif` |
 | `error/` | `clawd-error.gif` ("ERROR" text + downed Clawd) |
 | `notification/` | `clawd-notification.gif` |
 | `sleeping/` | `clawd-sleeping.gif` |
 
-Each GIF is 302×300 pixels at source, cropped to its non-transparent union bounding box across all frames (typical result: 100–200 px on the shorter dimension, preserving the character at usable Touch Bar size). No edits to original animations.
+Each GIF is 302×300 pixels at source, cropped to its non-transparent union bounding box across all frames (typical result: 100–200 px on the shorter dimension, preserving the character at usable Touch Bar size). One sprite has been modified: `working/clawd-typing.gif` had a solid green `(0,255,0)` chroma-key background replaced with full transparency. No other edits to original animations.
 
 For traceability, the original SVG sources (from which the upstream author generated these GIFs) are preserved in `Resources/upstream-svgs/`. `clawd-conducting` is GIF-only in the upstream and has no SVG source.
 
