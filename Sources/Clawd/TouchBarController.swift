@@ -17,9 +17,17 @@ final class TouchBarController {
     // escape button on the left eats ~80pt; that leaves ~755pt for the app region.
     // 600pt keeps Clawd well clear of the Control Strip boundary at all times.
     private let stageWidth: CGFloat = 600
-    private let stageHeight: CGFloat = 42     // modal allows past 30pt cap (verified)
-    private let clawdWidth: CGFloat = 58
-    private let clawdHeight: CGFloat = 42
+    private let stageHeight: CGFloat = 60     // modal allows past 30pt cap (verified up to 80pt)
+    // Clawd is smaller than the stage so sprite content that extends above his head
+    // (thought bubbles, alert symbols, the "!" jump pose) has room to render without
+    // clipping at the stage's top edge.
+    private let clawdWidth: CGFloat = 56
+    private let clawdHeight: CGFloat = 44
+    // Mathematical center is 8pt, but sprite source images have asymmetric
+    // transparency padding (taller bounding box from frames where Clawd jumps),
+    // so the visible character sits in the upper portion of the image. Offset
+    // down to bring Clawd's body to the visible center.
+    private var clawdY: CGFloat { 0 }
 
     private let imageView = NSImageView()
     private lazy var animator = SpriteAnimator(imageView: imageView)
@@ -91,8 +99,8 @@ final class TouchBarController {
         // Dark navy — a "night sky" Clawd habitat, contrasts orange character well
         container.layer?.backgroundColor = NSColor(srgbRed: 0.10, green: 0.10, blue: 0.18, alpha: 1.0).cgColor
 
-        clawdX = (stageWidth - clawdWidth) / 2  // start centered
-        imageView.frame = NSRect(x: clawdX, y: 0, width: clawdWidth, height: clawdHeight)
+        clawdX = (stageWidth - clawdWidth) / 2  // start centered horizontally
+        imageView.frame = NSRect(x: clawdX, y: clawdY, width: clawdWidth, height: clawdHeight)
         container.addSubview(imageView)
 
         stage.view = container
@@ -129,7 +137,7 @@ final class TouchBarController {
                 self.walkDirection = 1
             }
             self.imageView.frame = NSRect(
-                x: self.clawdX, y: 0,
+                x: self.clawdX, y: self.clawdY,
                 width: self.clawdWidth, height: self.clawdHeight
             )
         }

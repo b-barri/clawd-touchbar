@@ -40,9 +40,16 @@ final class SpriteAnimator {
     init(imageView: NSImageView) {
         self.imageView = imageView
         imageView.wantsLayer = true  // required for CATransition
-        imageView.imageScaling = .scaleProportionallyDown
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.imageAlignment = .alignCenter
         imageView.animates = true     // play multi-frame GIF reps
         imageView.canDrawSubviewsIntoLayer = true
+        // With wantsLayer = true, NSImageView draws via its CALayer. The layer's
+        // contentsGravity overrides imageAlignment unless we set it explicitly.
+        // .resizeAspect scales the contents to fit the layer bounds while
+        // preserving aspect ratio, and centers them — which is what we want for
+        // sprites of varying aspect ratios.
+        imageView.layer?.contentsGravity = .resizeAspect
         loadPools()
     }
 
