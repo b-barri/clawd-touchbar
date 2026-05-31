@@ -16,6 +16,27 @@ final class SpriteAnimator {
     /// Cross-fade duration between state changes. ~150ms reads as "alive but not jarring".
     private let fadeDuration: CFTimeInterval = 0.15
 
+    /// v2: Tools that get a specific sprite during `.working`. Path is relative to
+    /// `Bundle.main/sprites/`. Tools NOT in this map fall back to round-robin in
+    /// the `.working` pool — forward-compat for any new Claude Code tool.
+    ///
+    /// Bash → typing (keyboard), Write/Edit → building (hammer + hard hat),
+    /// Read → idle-reading (reused from idle pool, no asset duplication).
+    private static let toolSpriteOverrides: [String: String] = [
+        "Bash":  "working/clawd-typing.gif",
+        "Write": "working/clawd-building.gif",
+        "Edit":  "working/clawd-building.gif",
+        "Read":  "idle/clawd-idle-reading.gif",
+    ]
+
+    /// v2: States that always show one specific sprite, bypassing the per-state
+    /// pool (which may not exist). `.awaiting` reuses `idle/clawd-bubble.gif`
+    /// because the thought-bubble pose reads as "expecting a reply" and no new
+    /// asset needs to be pulled from clawd-on-desk.
+    private static let stateSpriteOverrides: [ClawdState: String] = [
+        .awaiting: "idle/clawd-bubble.gif",
+    ]
+
     init(imageView: NSImageView) {
         self.imageView = imageView
         imageView.wantsLayer = true  // required for CATransition
@@ -25,21 +46,20 @@ final class SpriteAnimator {
         loadPools()
     }
 
-    /// Swap the displayed sprite to a GIF from `state`'s pool. Cross-fades unless
-    /// `animated == false` or this is the first set call.
-    func set(state: ClawdState, animated: Bool = true) {
-        guard let pool = pools[state], !pool.isEmpty else {
+    /// Swap the displayed sprite to a sprite picked for (state, tool). Cross-fades
+    /// unless `animated == false` or this is the first set call.
+    ///
+    /// Pick order (v2):
+    ///   1. Tool-specific override (only when state == .working)
+    ///   2. State-level override (e.g., .awaiting → idle/clawd-bubble.gif)
+    ///   3. Round-robin in the per-state pool (v1 behavior, default)
+    func set(state: ClawdState, tool: String? = nil, animated: Bool = true) {
+        guard let url = pickURL(state: state, tool: tool) else {
             FileHandle.standardError.write(Data(
                 "clawd-touchbar: no sprites in pool for state \(state.rawValue)\n".utf8
             ))
             return
         }
-
-        // Round-robin within the pool. If the state hasn't changed, picking the next
-        // pool member is what gives idle/thinking/working visual variety over time.
-        let cursor = poolCursors[state] ?? 0
-        poolCursors[state] = (cursor + 1) % pool.count
-        let url = pool[cursor]
 
         guard let img = image(at: url) else { return }
 
@@ -55,6 +75,38 @@ final class SpriteAnimator {
         currentState = state
     }
 
+    private func pickURL(state: ClawdState, tool: String?) -> URL? {
+        // 1. Tool override (only meaningful during .working).
+        if state == .working, let tool, let path = Self.toolSpriteOverrides[tool] {
+            FileHandle.standardOutput.write(Data(
+                "clawd-touchbar: sprite -> \(path) (tool=\(tool))\n".utf8
+            ))
+            return bundledURL(forSpritePath: path)
+        }
+        // 2. State override (e.g., .awaiting points to an idle pool sprite).
+        if let path = Self.stateSpriteOverrides[state] {
+            FileHandle.standardOutput.write(Data(
+                "clawd-touchbar: sprite -> \(path) (state=\(state.rawValue) override)\n".utf8
+            ))
+            return bundledURL(forSpritePath: path)
+        }
+        // 3. Round-robin in the per-state pool.
+        guard let pool = pools[state], !pool.isEmpty else { return nil }
+        let cursor = poolCursors[state] ?? 0
+        poolCursors[state] = (cursor + 1) % pool.count
+        return pool[cursor]
+    }
+
+    /// Resolve a "<state>/<filename>.gif" path inside the bundle's sprites/ tree.
+    private func bundledURL(forSpritePath path: String) -> URL? {
+        let parts = path.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        let subdir = "sprites/\(parts[0])"
+        let filename = (parts[1] as NSString).deletingPathExtension
+        let ext = (parts[1] as NSString).pathExtension
+        return Bundle.main.url(forResource: filename, withExtension: ext, subdirectory: subdir)
+    }
+
     private func image(at url: URL) -> NSImage? {
         if let cached = imageCache[url] { return cached }
         let img = NSImage(contentsOf: url)
@@ -63,10 +115,11 @@ final class SpriteAnimator {
     }
 
     /// Walks the bundle's sprites/ subdirectories and builds the state → URL list mapping.
-    /// Missing directories are reported but don't abort startup; states without sprites
-    /// will log a warning when set(state:) is called.
+    /// States covered by `stateSpriteOverrides` are intentionally skipped — they're
+    /// served by the override map, not a per-state pool. Missing directories for
+    /// non-override states are warnings; the state will log when set(state:) is called.
     private func loadPools() {
-        for state in ClawdState.allCases {
+        for state in ClawdState.allCases where Self.stateSpriteOverrides[state] == nil {
             let subdir = "sprites/\(state.rawValue)"
             guard let urls = Bundle.main.urls(forResourcesWithExtension: "gif", subdirectory: subdir) else {
                 FileHandle.standardError.write(Data(
@@ -77,8 +130,9 @@ final class SpriteAnimator {
             pools[state] = urls.sorted { $0.lastPathComponent < $1.lastPathComponent }
         }
         let total = pools.values.map(\.count).reduce(0, +)
+        let overrideCount = Self.stateSpriteOverrides.count
         FileHandle.standardOutput.write(Data(
-            "clawd-touchbar: loaded \(total) sprites across \(pools.count) state pools\n".utf8
+            "clawd-touchbar: loaded \(total) sprites across \(pools.count) state pools + \(overrideCount) override states\n".utf8
         ))
     }
 }

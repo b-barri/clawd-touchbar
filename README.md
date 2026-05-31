@@ -55,26 +55,36 @@ Claude Code hot-reloads hooks. Save the file and send any prompt in a running se
 
 ## What it does
 
-Eight states, driven by Claude Code hook events:
+Nine states, driven by Claude Code hook events:
 
 | State | Trigger | What Clawd does |
 |---|---|---|
 | `waking` | `SessionStart` | Brief alert pose. Settles into `idle` after 2 seconds. |
 | `idle` | Settled, nothing pending | Chill animations: headphones, reading, bubble, conducting |
 | `thinking` | `UserPromptSubmit` (no tool call yet) | Visible thought process |
-| `working` | `PreToolUse` | Typing, building, sweeping, carrying |
+| `working` | `PreToolUse` | Tool-aware sprite (see below); falls back to round-robin |
 | `happy` | `PostToolUse` (tool succeeded) | Celebrates. Back to `idle` after 3 seconds. |
 | `error` | `Stop` arrived without `PostToolUse` (tool failed) | Downed Clawd with "ERROR". Goes to `sleeping` after 3 seconds. |
 | `notification` | `Notification` with `permission_prompt` | Persists until next event |
-| `sleeping` | Clean `Stop` | Curled up. Stays until next `SessionStart`. |
+| `awaiting` | Clean `Stop` (Claude finished, your turn) | Attentive bubble pose. Falls through to `sleeping` after ~30 min of no events. |
+| `sleeping` | Auto-fallthrough from `awaiting` after a long idle | Curled up. Stays until next `SessionStart` or `UserPromptSubmit`. |
 
-A small Clawd character walks across the Touch Bar continuously, regardless of state. The state controls which sprite is shown; per state, sprites round-robin through a pool so the same animation doesn't repeat in a row.
+Within the `working` state, the most common Claude Code tools route to specific sprites:
+
+| Tool | Sprite | Reads as |
+|---|---|---|
+| `Bash` | typing | Hands on the keyboard |
+| `Write`, `Edit` | building | Hammer + hard hat, making something |
+| `Read` | reading | Sitting with a book |
+| anything else | round-robin through working pool | Typing, building, sweeping, carrying |
+
+A small Clawd character walks across the left half of the Touch Bar continuously, regardless of state. The Control Strip stays visible on the right. The state controls which sprite is shown; per state without a specific override, sprites round-robin through a pool so the same animation doesn't repeat in a row.
 
 ## Known limitations
 
 Read these before installing. They're real and they will affect you.
 
-**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The function row stays available. Quit Clawd to get them back.
+**Touch Bar takeover.** Clawd uses the same private framework Pock and MTMR use to draw its character. While Clawd is running, other apps cannot show their own Touch Bar items in the app region. You will lose Safari tabs, the Xcode debugger strip, Mail's reply shortcuts, QuickType suggestions, and any other contextual Touch Bar items. The Control Strip on the right (brightness, volume, mute) stays visible. Quit Clawd to get the app-region items back.
 
 **macOS Tahoe `ControlStrip` regression.** On some macOS versions the `ControlStrip` daemon can crash, taking Clawd's anchor with it. Clawd cannot recover from a daemon crash. Run `killall ControlStrip` in Terminal to restart it.
 
@@ -82,7 +92,7 @@ Read these before installing. They're real and they will affect you.
 
 **Tested hardware.** One machine: a 13-inch M1 MacBook Pro (2020). The DFRFoundation private API has shipped on every Touch Bar Mac since 2016 and on every macOS since 10.12, so other Touch Bar MBPs should work, but they're untested. Open an issue if your machine breaks.
 
-**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (29 cases across hook parsing, state machine, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
+**No tests on CommandLineTools-only installs.** XCTest only ships with full Xcode. The test suite (34 cases across hook parsing, state machine, and onboarding snippets) is gated on `canImport(XCTest)` and skips silently otherwise. Install Xcode, then `swift test`, to run them.
 
 ## Why is this a thing
 

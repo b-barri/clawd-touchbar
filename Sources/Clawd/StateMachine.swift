@@ -17,10 +17,19 @@ final class StateMachine {
         var wakingToIdle: TimeInterval = 2.0
         var happyToIdle: TimeInterval = 3.0
         var errorToSleeping: TimeInterval = 3.0
+        /// v2: how long Clawd waits in `.awaiting` (post-Stop, ready for user)
+        /// before falling through to `.sleeping`. Default 30 min — long enough that
+        /// "back from coffee" doesn't see the wrong state; short enough that a
+        /// machine left overnight doesn't burn cycles on the walking animation.
+        var awaitingToSleeping: TimeInterval = 1800.0
         static let production = Timings()
     }
 
-    private let setState: (ClawdState) -> Void
+    /// v2: signature widened to carry an optional tool name. PreToolUse threads
+    /// `tool_name` through; everything else passes nil. SpriteAnimator uses this
+    /// to pick a tool-specific sprite during `.working` while preserving the
+    /// existing round-robin pool for unknown tools.
+    private let setState: (ClawdState, String?) -> Void
     private let timings: Timings
     private(set) var currentState: ClawdState = .sleeping
 
@@ -30,7 +39,7 @@ final class StateMachine {
 
     private var transientTimer: DispatchSourceTimer?
 
-    init(timings: Timings = .production, setState: @escaping (ClawdState) -> Void) {
+    init(timings: Timings = .production, setState: @escaping (ClawdState, String?) -> Void) {
         self.timings = timings
         self.setState = setState
     }
@@ -54,10 +63,12 @@ final class StateMachine {
             hasPendingTool = false
             transition(to: .thinking)
 
-        case .preToolUse:
+        case .preToolUse(let payload):
             // R7: PreToolUse → working. Mark pending tool for Stop-failure detection.
+            // v2: thread tool name through so SpriteAnimator can pick a tool-specific
+            // sprite (Bash → typing, Write/Edit → building, Read → idle-reading).
             hasPendingTool = true
-            transition(to: .working)
+            transition(to: .working, tool: payload.toolName)
 
         case .postToolUse:
             // R8: tool success → happy → idle after 3s.
@@ -81,8 +92,12 @@ final class StateMachine {
                 transition(to: .error)
                 scheduleTransient(after: timings.errorToSleeping, to: .sleeping)
             } else {
-                // R11: clean Stop → sleeping.
-                transition(to: .sleeping)
+                // v2: clean Stop → awaiting (Claude finished, your turn). Falls
+                // through to sleeping only after a sustained idle window. v1
+                // routed straight to sleeping, which read as "session over" at
+                // the exact moment the user was supposed to type the next prompt.
+                transition(to: .awaiting)
+                scheduleTransient(after: timings.awaitingToSleeping, to: .sleeping)
             }
 
         case .unknown:
@@ -91,9 +106,9 @@ final class StateMachine {
         }
     }
 
-    private func transition(to newState: ClawdState) {
+    private func transition(to newState: ClawdState, tool: String? = nil) {
         currentState = newState
-        setState(newState)
+        setState(newState, tool)
     }
 
     private func scheduleTransient(after seconds: TimeInterval, to state: ClawdState) {
@@ -102,7 +117,7 @@ final class StateMachine {
         timer.setEventHandler { [weak self] in
             guard let self = self else { return }
             self.currentState = state
-            self.setState(state)
+            self.setState(state, nil)
             self.transientTimer = nil
         }
         timer.resume()

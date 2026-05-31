@@ -4,8 +4,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoTimer: Timer?
     private var demoIndex = 0
     private var onboardingWindow: OnboardingWindow?
-    private lazy var stateMachine = StateMachine { state in
-        TouchBarController.shared.set(state: state)
+    private lazy var stateMachine = StateMachine { state, tool in
+        TouchBarController.shared.set(state: state, tool: tool)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

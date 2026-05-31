@@ -11,10 +11,12 @@ final class TouchBarController {
     private var heartbeatTimer: Timer?
     private var walkTimer: Timer?
 
-    // Pivot: the wide stage in the app region, populated via the modal Touch Bar API.
-    // The tray item still exists (the modal API requires a tray-item anchor) but is
-    // visually minimal — Clawd's real home is the wide stage.
-    private let stageWidth: CGFloat = 800
+    // v2 layout: Clawd takes only the left region of the app area, Control Strip
+    // stays visible on the right (with our tray item visible inside it). Total Touch
+    // Bar width on M1 13" MBP is ~1085pt; expanded Control Strip eats ~250pt; an
+    // escape button on the left eats ~80pt; that leaves ~755pt for the app region.
+    // 600pt keeps Clawd well clear of the Control Strip boundary at all times.
+    private let stageWidth: CGFloat = 600
     private let stageHeight: CGFloat = 42     // modal allows past 30pt cap (verified)
     private let clawdWidth: CGFloat = 58
     private let clawdHeight: CGFloat = 42
@@ -36,9 +38,12 @@ final class TouchBarController {
     }
 
     /// Drive the visible state. Called by U5's state machine in response to hook events.
-    /// The sprite pool for that state round-robins on each call.
-    func set(state: ClawdState) {
-        animator.set(state: state)
+    /// v2: `tool` is the Claude Code tool name from PreToolUse — when present, the
+    /// animator routes to a tool-specific sprite (Bash → typing, Write/Edit →
+    /// building, Read → reading). Unknown tools and other events pass nil and use
+    /// the existing per-state pool round-robin.
+    func set(state: ClawdState, tool: String? = nil) {
+        animator.set(state: state, tool: tool)
     }
 
     func cleanup() {
@@ -97,9 +102,11 @@ final class TouchBarController {
         bar.templateItems = [stage]
         modalTouchBar = bar
 
+        // v2: placement 0 = modal lives in the app region only; Control Strip stays
+        // visible on the right. v1 used placement 1, which hides the Control Strip.
         NSTouchBarPrivate.presentSystemModal(
             touchBar: bar,
-            placement: 1,
+            placement: 0,
             systemTrayItemIdentifier: trayIdentifier
         )
     }
