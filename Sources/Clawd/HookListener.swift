@@ -16,6 +16,11 @@ import Darwin
 final class HookListener {
     static let shared = HookListener()
 
+    /// Posted on the main queue every time a real hook event is parsed.
+    /// Used by OnboardingWindow to flip from "Waiting..." to "Connected!"
+    /// without coupling to AppDelegate's StateMachine wiring.
+    static let hookReceivedNotification = Notification.Name("ClawdHookReceivedNotification")
+
     private let port: UInt16 = 53777
     private var serverSocket: Int32 = -1
     private var listenThread: Thread?
@@ -124,6 +129,11 @@ final class HookListener {
             let event = try HookEvent.parse(json: body)
             DispatchQueue.main.async { [weak self] in
                 self?.onEvent?(event)
+                NotificationCenter.default.post(
+                    name: HookListener.hookReceivedNotification,
+                    object: nil,
+                    userInfo: ["event": event]
+                )
             }
         } catch {
             FileHandle.standardError.write(Data(

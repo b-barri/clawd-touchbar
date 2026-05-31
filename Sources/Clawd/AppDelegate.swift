@@ -3,6 +3,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoTimer: Timer?
     private var demoIndex = 0
+    private var onboardingWindow: OnboardingWindow?
     private lazy var stateMachine = StateMachine { state in
         TouchBarController.shared.set(state: state)
     }
@@ -35,6 +36,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.stateMachine.handle(event: event)
         }
         HookListener.shared.start()
+
+        // First-launch onboarding (U6). Gated on UserDefaults so it never appears again
+        // after the user wires settings.json and a real hook event arrives.
+        if OnboardingWindow.shouldShowOnLaunch() {
+            let window = OnboardingWindow()
+            window.showWindow(nil)
+            window.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            onboardingWindow = window
+            FileHandle.standardOutput.write(Data(
+                "clawd-touchbar: first launch — onboarding window shown.\n".utf8
+            ))
+        }
 
         // Demo cycle for visual verification + README GIF recording (U7).
         // Set CLAWD_DEMO_CYCLE=1 to cycle through all 8 states every 2 seconds.
